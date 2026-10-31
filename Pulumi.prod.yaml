@@ -1,0 +1,17 @@
+config:
+  sugarcane:environment: prod
+  sugarcane:region: sgp1
+  sugarcane:dropletName: sugarcane-prod
+  sugarcane:dropletSize: s-1vcpu-2gb
+  sugarcane:createDroplet: "false"
+  sugarcane:useObjectStorage: "false"
+  sugarcane:domain: ""
+  # Required (set via `pulumi config set`):
+  #   sugarcane:sshPublicKey    "<ssh-ed25519 AAAA...>"
+  # Required secrets (set via `pulumi config set --secret`):
+  #   digitalocean:token
+  # When ready to provision prod:
+  #   1. pulumi config set sugarcane:domain <your-domain.tld>
+  #   2. pulumi config set sugarcane:useObjectStorage true   (adds a $5/mo DO Spaces bucket)
+  #   3. pulumi config set sugarcane:createDroplet true
+  #   4. pulumi up

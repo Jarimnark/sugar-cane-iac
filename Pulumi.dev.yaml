@@ -1,0 +1,12 @@
+config:
+  sugarcane:sshPublicKey: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMIfnYnCU6FZnNmn22U2+bb5t6Z362AZiR47xs49dmR1 kk-sugarcane-dev
+  digitalocean:token:
+    secure: AAABAGVj38Bfgp8f/lkY9v2lXhXq97wWOC9Im70TFQPKxJVclQ7C9ZGxYFN0vBxAu0RLfllH/wzxRCnE02WAU2Hs4G7A1HjHgbeal4QhDdPCF7ustWt5mxBxgHp/teaOoYfYJsv4/w==
+  sugarcane:environment: dev
+  sugarcane:region: sgp1
+  sugarcane:dropletName: sugarcane-dev
+  sugarcane:dropletSize: s-1vcpu-2gb
+  sugarcane:createDroplet: "true"
+  sugarcane:useObjectStorage: "false"
+  sugarcane:existingDropletIp: 152.42.174.244
+  sugarcane:domain: ""

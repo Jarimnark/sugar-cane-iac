@@ -1,0 +1,3 @@
+name: sugarcane-iac
+runtime: nodejs
+description: SugarCane infrastructure as code (DigitalOcean + Cloudflare). Manages droplets, DNS, R2 buckets, and firewalls for dev and prod stacks.
