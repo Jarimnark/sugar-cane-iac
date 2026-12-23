@@ -42,6 +42,9 @@ KEY="$(val S3_ACCESS_KEY "$CREDS")"
 SECRET="$(val S3_SECRET_KEY "$CREDS")"
 
 # 2. Bucket (public read, like the app sets it), policy limited to it, user with that policy.
+# Every step is idempotent, so it is retried: Bitnami MinIO passes its healthcheck during a
+# temporary setup run, then stops and restarts, and a call in that gap gets "connection refused".
+provision() {
 docker exec -i -e MINIO_U -e MINIO_P -e KEY -e SECRET -e BUCKET "$MINIO" sh -s <<'IN'
 set -e
 D="$(mktemp -d)"; trap 'rm -rf "$D"' EXIT
@@ -57,6 +60,13 @@ mc admin user add edge "$KEY" "$SECRET" >/dev/null
 mc admin policy attach edge "bucket-$BUCKET" --user "$KEY" >/dev/null 2>&1 \
   || mc admin user info edge "$KEY" | grep -q "bucket-$BUCKET"
 IN
+}
+for i in $(seq 1 10); do
+  provision && break
+  [ "$i" -eq 10 ] && die "MinIO setup failed 10 times"
+  log "MinIO not ready, retrying ($i/10)"
+  sleep 3
+done
 log "user $KEY can use bucket $BUCKET only"
 
 # 3. The stack gets its own key; the MinIO root key does not stay in its env.
