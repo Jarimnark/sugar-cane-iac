@@ -1,0 +1,106 @@
+# Hopbu edge: one Caddy for both stacks on the shared droplet.
+# Upstreams are aliases on the hopbu-edge network: <stack>-app:8080, <stack>-web:3000, minio:9000.
+# Certificates come from Let's Encrypt automatically (HTTP-01 on port 80) and live in caddy_data.
+# No ACME email on purpose: Let's Encrypt no longer sends expiry mail and Caddy renews by itself.
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
+
+# The Go app serves /mcp and /healthz at its root; everything else lives under /api/v1.
+(api_root_paths) {
+	@api_root path /api/mcp /api/healthz
+}
+
+# Shown while a stack is not running yet (prod before launch) or restarting.
+(unavailable) {
+	handle_errors 502 503 504 {
+		header Content-Type "text/html; charset=utf-8"
+		respond "<!doctype html><meta charset=utf-8><title>Hopbu</title><p style=\"font-family:sans-serif;text-align:center;margin-top:20vh\">Hopbu กำลังจะมาเร็ว ๆ นี้ / Coming soon</p>" 503
+	}
+}
+
+# ── Production ───────────────────────────────────────────────────────────────
+hopbu.com {
+	import security_headers
+	import unavailable
+	encode zstd gzip
+	# Public API is /api/v1/... (not stripped); /api/mcp and /api/healthz map to /mcp and /healthz.
+	import api_root_paths
+	handle @api_root {
+		uri strip_prefix /api
+		reverse_proxy prod-app:8080
+	}
+	handle /api/* {
+		reverse_proxy prod-app:8080
+	}
+	handle {
+		reverse_proxy prod-web:3000
+	}
+}
+
+www.hopbu.com {
+	redir https://hopbu.com{uri} permanent
+}
+
+# ── Staging ──────────────────────────────────────────────────────────────────
+staging.hopbu.com {
+	import security_headers
+	import unavailable
+	encode zstd gzip
+	header X-Robots-Tag "noindex, nofollow"
+	import api_root_paths
+	handle @api_root {
+		uri strip_prefix /api
+		reverse_proxy staging-app:8080
+	}
+	handle /api/* {
+		reverse_proxy staging-app:8080
+	}
+	handle {
+		reverse_proxy staging-web:3000
+	}
+}
+
+# ── Media (both stacks' buckets; read-only) ──────────────────────────────────
+media.hopbu.com {
+	import security_headers
+	@read method GET HEAD
+	handle @read {
+		reverse_proxy minio:9000
+	}
+	handle {
+		respond 405
+	}
+}
+
+# ── Legacy staging address (plain HTTP) ──────────────────────────────────────
+# Stored staging image URLs and the staging OAuth/MCP config still use
+# http://152-42-174-244.sslip.io with /api and /media prefixes that are stripped.
+# Remove once staging has moved to staging.hopbu.com and its data is rewritten.
+http://152-42-174-244.sslip.io, http://152.42.174.244 {
+	encode zstd gzip
+	header X-Robots-Tag "noindex, nofollow"
+	handle_path /api/* {
+		reverse_proxy staging-app:8080
+	}
+	@media_read {
+		path /media/*
+		method GET HEAD
+	}
+	handle @media_read {
+		uri strip_prefix /media
+		reverse_proxy minio:9000
+	}
+	handle /media/* {
+		respond 405
+	}
+	handle {
+		reverse_proxy staging-web:3000
+	}
+}

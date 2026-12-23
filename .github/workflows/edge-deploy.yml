@@ -1,0 +1,57 @@
+name: Edge (Caddy + MinIO)
+
+on:
+  pull_request:
+    paths: ["edge/**", ".github/workflows/edge-deploy.yml"]
+  push:
+    branches: [main]
+    paths: ["edge/**", ".github/workflows/edge-deploy.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: edge-deploy
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Caddyfile
+        run: docker run --rm -v "$PWD/edge/caddy:/etc/caddy:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+      - name: Compose file
+        working-directory: edge
+        run: |
+          printf 'MINIO_ROOT_USER=x\nMINIO_ROOT_PASSWORD=y\n' > .env
+          docker compose -f docker-compose.yml --env-file .env config -q
+      - name: Shell scripts
+        run: bash -n edge/deploy.sh && bash -n edge/stack-s3-user.sh
+
+  deploy:
+    name: Deploy to droplet
+    needs: validate
+    if: github.event_name != 'pull_request' && github.ref_name == 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Upload edge files
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.DROPLET_HOST }}
+          username: ${{ secrets.DROPLET_USER }}
+          key: ${{ secrets.DROPLET_SSH_KEY }}
+          source: "edge/docker-compose.yml,edge/caddy/Caddyfile,edge/deploy.sh,edge/stack-s3-user.sh"
+          target: /opt/sugarcane/edge/
+          strip_components: 1
+          # Write into existing files instead of skipping/unlinking them.
+          overwrite: true
+
+      - name: Run deploy.sh
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.DROPLET_HOST }}
+          username: ${{ secrets.DROPLET_USER }}
+          key: ${{ secrets.DROPLET_SSH_KEY }}
+          script: bash /opt/sugarcane/edge/deploy.sh
