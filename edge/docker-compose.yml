@@ -1,0 +1,55 @@
+# Hopbu edge stack: the one Caddy (ports 80/443) and the one MinIO shared by the
+# staging and prod app stacks on the same droplet. Deployed from iac `main` by
+# .github/workflows/edge-deploy.yml into /opt/sugarcane/edge (see edge/deploy.sh).
+#   docker compose -f docker-compose.yml --env-file .env -p hopbu-edge up -d
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      # Mount the folder, not the file: an upload replaces the file (new inode) and a
+      # single-file bind mount would keep serving the old one.
+      - ./caddy:/etc/caddy:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    mem_limit: 96m
+    networks:
+      - edge
+
+  minio:
+    image: bitnamilegacy/minio:latest
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set in /opt/sugarcane/edge/.env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set in /opt/sugarcane/edge/.env}
+    volumes:
+      - miniodata:/bitnami/minio/data
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/9000' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    # Uses ~220 MB on staging today; 192 MB would get it OOM-killed.
+    mem_limit: 256m
+    networks:
+      edge:
+        aliases: ["minio"]
+
+volumes:
+  caddy_data:
+  caddy_config:
+  # Uploaded images from before the split; the staging stack created this volume.
+  miniodata:
+    external: true
+    name: sugarcane-staging_miniodata
+
+networks:
+  edge:
+    external: true
+    name: hopbu-edge
