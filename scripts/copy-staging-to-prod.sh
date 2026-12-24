@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # One-time launch step (SUG-021): copy staging content and images into prod.
-# Run on the droplet as the deploy user, after prod's first deploy created its schema:
-#   ssh deploy@<droplet> 'bash -s' < scripts/copy-staging-to-prod.sh
+# Run on the droplet as the deploy user, after prod's first deploy created its schema. Copy the
+# file over first: piped into `bash -s`, the first `docker exec -i` swallows the rest of the script.
+#   scp scripts/copy-staging-to-prod.sh deploy@<droplet>:/tmp/ && ssh deploy@<droplet> 'bash /tmp/copy-staging-to-prod.sh'
 #
 # Copies every table except sessions (everyone signs in again), game_events (staging test
 # traffic) and goose_db_version. Image links are moved from the staging bucket to the prod one.
