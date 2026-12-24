@@ -27,6 +27,8 @@ services:
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set in /opt/sugarcane/edge/.env}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set in /opt/sugarcane/edge/.env}
+      # Makes Go's GC work harder before the container limit, instead of being OOM-killed.
+      GOMEMLIMIT: 224MiB
     volumes:
       - miniodata:/bitnami/minio/data
     healthcheck:
@@ -35,8 +37,9 @@ services:
       timeout: 5s
       retries: 10
       start_period: 20s
-    # Uses ~220 MB on staging today; 192 MB would get it OOM-killed.
-    mem_limit: 256m
+    # Idles at ~210-235 MB, and `mc` (run inside this container by stack-s3-user.sh and the
+    # copy script) adds to it: at 256m it was OOM-killed during the first prod deploy.
+    mem_limit: 384m
     networks:
       edge:
         aliases: ["minio"]
